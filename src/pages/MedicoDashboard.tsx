@@ -24,6 +24,7 @@ import { RescheduleModal } from '../components/shared/RescheduleModal'
 import { NuevoTurno } from '../components/shared/NuevoTurno'
 import { MiAgendaBloqueos } from '../components/medico/MiAgendaBloqueos'
 import { MiHorarios } from '../components/medico/MiHorarios'
+import { AperturasManager } from '../components/shared/AperturasManager'
 import type { User } from '@supabase/supabase-js'
 import type { Appointment } from '../types'
 
@@ -976,6 +977,8 @@ export function MedicoDashboard() {
               <div>
                 <h2 style={{ fontSize:'16px', fontWeight:700, color:TEXT, margin:'0 0 20px' }}>Disponibilidad</h2>
                 <MiHorarios professionalId={profile.professional_id}/>
+                <h3 style={{ fontSize:'13px', fontWeight:700, color:T2, textTransform:'uppercase', letterSpacing:'0.06em', margin:'24px 0 12px' }}>Habilitaciones puntuales</h3>
+                <AperturasManager professionalId={profile.professional_id}/>
                 <h3 style={{ fontSize:'13px', fontWeight:700, color:T2, textTransform:'uppercase', letterSpacing:'0.06em', margin:'24px 0 12px' }}>Bloqueos puntuales</h3>
                 <MiAgendaBloqueos professionalId={profile.professional_id}/>
               </div>

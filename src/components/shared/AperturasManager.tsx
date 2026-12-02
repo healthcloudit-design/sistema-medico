@@ -8,6 +8,10 @@ import type { AvailabilityOpening } from '../../types'
 interface Props {
   /** Profesional al que se le agregan aperturas (habilitaciones puntuales). */
   professionalId: string
+  /** Fecha inicial sugerida (ej: al hacer click en un día del calendario). */
+  initialDate?: string
+  /** Se llama cuando se agrega o elimina una apertura (para refrescar vistas externas). */
+  onChanged?: () => void
 }
 
 /**
@@ -16,7 +20,7 @@ interface Props {
  * aunque el profesional no tenga horario semanal ese día. El intervalo entre turnos se toma
  * del horario habitual del profesional. Disponible para todos los tenants.
  */
-export function AperturasManager({ professionalId }: Props) {
+export function AperturasManager({ professionalId, initialDate, onChanged }: Props) {
   const [openings, setOpenings] = useState<AvailabilityOpening[]>([])
   const [loading, setLoading]   = useState(false)
   const [saving, setSaving]     = useState(false)
@@ -44,6 +48,11 @@ export function AperturasManager({ professionalId }: Props) {
       })
   }, [professionalId])
 
+  // Prefill de fecha cuando el calendario (u otro) sugiere un día.
+  useEffect(() => {
+    if (initialDate) setNewDate(initialDate)
+  }, [initialDate])
+
   const futureOpenings = openings.filter(o => o.opening_date >= today)
 
   const handleAdd = async () => {
@@ -66,6 +75,7 @@ export function AperturasManager({ professionalId }: Props) {
       setOpenings(prev => [...prev, data as AvailabilityOpening]
         .sort((a, b) => (a.opening_date + a.start_time).localeCompare(b.opening_date + b.start_time)))
       setNewDate(''); setNewFrom(''); setNewTo(''); setNewReason('')
+      onChanged?.()
     } else if (error) {
       setAddError('No se pudo guardar la apertura. Intentá de nuevo.')
       console.error(error)
@@ -81,6 +91,7 @@ export function AperturasManager({ professionalId }: Props) {
       return
     }
     setOpenings(prev => prev.filter(o => o.id !== id))
+    onChanged?.()
   }
 
   const hm = (t: string) => t.slice(0, 5)

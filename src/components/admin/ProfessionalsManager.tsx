@@ -6,6 +6,7 @@ import type { Organization } from '../../types'
 import { Button } from '../ui/Button'
 import { WeeklyScheduleEditor } from './WeeklyScheduleEditor'
 import { CreateUserForm } from './CreateUserForm'
+import { CenterFilter } from './CenterFilter'
 
 interface ServiceOption { id: string; name: string }
 
@@ -29,6 +30,9 @@ export function ProfessionalsManager() {
   const [deleting, setDeleting]           = useState(false)
   const [deleteError, setDeleteError]     = useState('')
   const [search, setSearch]               = useState('')
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(() => {
+    try { return localStorage.getItem('admin.lastCenterId') ?? '' } catch { return '' }
+  })
   const [wizard, setWizard]               = useState<WizardState | null>(null)
 
   // Services for current editing org
@@ -40,12 +44,18 @@ export function ProfessionalsManager() {
       supabase.from('professionals').select('*, organizations(name)').order('full_name'),
       supabase.from('organizations').select('id, name').eq('active', true).order('name'),
     ])
+    const orgs = (orgRes.data ?? []) as Organization[]
     setProfessionals((profRes.data ?? []) as Professional[])
-    setOrganizations((orgRes.data ?? []) as Organization[])
+    setOrganizations(orgs)
+    setSelectedOrgId(prev => (prev && orgs.some(o => o.id === prev)) ? prev : (orgs[0]?.id ?? ''))
     setLoading(false)
   }
 
   useEffect(() => { load() }, [])
+
+  useEffect(() => {
+    if (selectedOrgId) { try { localStorage.setItem('admin.lastCenterId', selectedOrgId) } catch { /* ignore */ } }
+  }, [selectedOrgId])
 
   // Load services when org changes in the form
   useEffect(() => {
@@ -70,9 +80,10 @@ export function ProfessionalsManager() {
   }, [editing?.id])
 
   const filtered = professionals.filter(p =>
-    p.full_name.toLowerCase().includes(search.toLowerCase()) ||
-    (p.specialty ?? '').toLowerCase().includes(search.toLowerCase()) ||
-    ((p as any).organizations?.name ?? '').toLowerCase().includes(search.toLowerCase())
+    (!selectedOrgId || p.organization_id === selectedOrgId) &&
+    (p.full_name.toLowerCase().includes(search.toLowerCase()) ||
+     (p.specialty ?? '').toLowerCase().includes(search.toLowerCase()) ||
+     ((p as any).organizations?.name ?? '').toLowerCase().includes(search.toLowerCase()))
   )
 
   const toggleService = (id: string) => {
@@ -173,6 +184,12 @@ export function ProfessionalsManager() {
           <Plus className="w-4 h-4" /> Nuevo profesional
         </Button>
       </div>
+
+      {organizations.length > 1 && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
+          <CenterFilter value={selectedOrgId} onChange={setSelectedOrgId} organizations={organizations} includeAll allLabel="Todos los centros" />
+        </div>
+      )}
 
       {/* Buscador */}
       <div className="relative mb-4">

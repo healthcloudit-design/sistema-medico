@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Plus, Pencil, Power, Clock, Users } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Service, Professional } from '../../types'
+import type { Organization } from '../../types'
 import { Button } from '../ui/Button'
+import { CenterFilter } from './CenterFilter'
 
 interface Props {
   organizationId?: string | null
@@ -16,13 +18,37 @@ export function ServicesManager({ organizationId }: Props) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [assignedIds, setAssignedIds] = useState<string[]>([])
+  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(() => {
+    if (organizationId) return ''
+    try { return localStorage.getItem('admin.lastCenterId') ?? '' } catch { return '' }
+  })
+  const effectiveOrgId = organizationId ?? (selectedOrgId || null)
+
+  // Centros (solo superadmin — cuando no viene organizationId por prop)
+  useEffect(() => {
+    if (organizationId) return
+    supabase.from('organizations').select('id, name').eq('active', true).order('name')
+      .then(({ data }) => {
+        const os = (data ?? []) as Organization[]
+        setOrganizations(os)
+        setSelectedOrgId(prev => (prev && os.some(o => o.id === prev)) ? prev : (os[0]?.id ?? ''))
+      })
+  }, [organizationId])
+
+  useEffect(() => {
+    if (!organizationId && selectedOrgId) {
+      try { localStorage.setItem('admin.lastCenterId', selectedOrgId) } catch { /* ignore */ }
+    }
+  }, [organizationId, selectedOrgId])
 
   const load = async () => {
+    setLoading(true)
     let sQuery = supabase.from('services').select('*').order('name')
     let pQuery = supabase.from('professionals').select('*').eq('active', true).order('full_name')
-    if (organizationId) {
-      sQuery = sQuery.eq('organization_id', organizationId)
-      pQuery = pQuery.eq('organization_id', organizationId)
+    if (effectiveOrgId) {
+      sQuery = sQuery.eq('organization_id', effectiveOrgId)
+      pQuery = pQuery.eq('organization_id', effectiveOrgId)
     }
     const [sRes, pRes] = await Promise.all([sQuery, pQuery])
     setServices((sRes.data ?? []) as Service[])
@@ -30,7 +56,12 @@ export function ServicesManager({ organizationId }: Props) {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  // En modo superadmin esperamos a tener un centro elegido antes de cargar.
+  useEffect(() => {
+    if (!organizationId && !selectedOrgId) return
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveOrgId])
 
   const openEdit = async (s?: Service) => {
     if (s?.id) {
@@ -53,11 +84,11 @@ export function ServicesManager({ organizationId }: Props) {
 
   const save = async () => {
     if (!editing?.name) return
-    if (!organizationId) { setSaveError('No se encontró el centro. Recargá la página e intentá de nuevo.'); return }
+    if (!effectiveOrgId) { setSaveError('Elegí un centro antes de crear o editar un servicio.'); return }
     setSaving(true)
     setSaveError('')
     const payload = {
-      organization_id:  organizationId,
+      organization_id:  effectiveOrgId,
       name:             editing.name,
       description:      editing.description ?? null,
       duration_minutes: editing.duration_minutes ?? 30,
@@ -106,6 +137,12 @@ export function ServicesManager({ organizationId }: Props) {
           <Plus className="w-4 h-4" /> Nuevo servicio
         </Button>
       </div>
+
+      {!organizationId && organizations.length > 1 && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-5">
+          <CenterFilter value={selectedOrgId} onChange={setSelectedOrgId} organizations={organizations} />
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-gray-100 rounded-2xl animate-pulse" />)}</div>

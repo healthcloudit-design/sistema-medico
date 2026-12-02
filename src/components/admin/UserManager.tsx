@@ -5,6 +5,7 @@ import type { Profile, UserRole } from '../../types'
 import type { Organization } from '../../types'
 import { Button } from '../ui/Button'
 import { CreateUserForm } from './CreateUserForm'
+import { CenterFilter } from './CenterFilter'
 
 const ROLE_CONFIG: Record<UserRole, { label: string; className: string }> = {
   superadmin:  { label: 'Superadmin',   className: 'bg-purple-100 text-purple-800' },
@@ -45,6 +46,9 @@ export function UserManager({ isSuperAdmin = true, currentOrgId = null }: Props)
   const [editError, setEditError]           = useState('')
   const [editSaving, setEditSaving]         = useState(false)
   const [search, setSearch]                 = useState('')
+  const [selectedOrgId, setSelectedOrgId]   = useState<string>(() => {
+    try { return localStorage.getItem('admin.lastCenterId') ?? '' } catch { return '' }
+  })
 
   const load = async () => {
     setLoading(true)
@@ -57,12 +61,18 @@ export function UserManager({ isSuperAdmin = true, currentOrgId = null }: Props)
       ((emailRes.data ?? []) as { id: string; email: string }[]).map(r => [r.id, r.email])
     )
     const rows = ((pRes.data ?? []) as UserRow[]).map(u => ({ ...u, email: emailById.get(u.id) }))
+    const orgs = (orgRes.data ?? []) as Organization[]
     setUsers(rows)
-    setOrganizations((orgRes.data ?? []) as Organization[])
+    setOrganizations(orgs)
+    setSelectedOrgId(prev => (prev && orgs.some(o => o.id === prev)) ? prev : (orgs[0]?.id ?? ''))
     setLoading(false)
   }
 
   useEffect(() => { load() }, [])
+
+  useEffect(() => {
+    if (selectedOrgId) { try { localStorage.setItem('admin.lastCenterId', selectedOrgId) } catch { /* ignore */ } }
+  }, [selectedOrgId])
 
   const handleDelete = async () => {
     if (!confirmDelete) return
@@ -129,9 +139,10 @@ export function UserManager({ isSuperAdmin = true, currentOrgId = null }: Props)
   }
 
   const filtered = users.filter(u =>
-    (u.full_name ?? '').toLowerCase().includes(search.toLowerCase()) ||
-    (u as any).email?.toLowerCase().includes(search.toLowerCase()) ||
-    u.role.toLowerCase().includes(search.toLowerCase())
+    (!selectedOrgId || (u as any).organization_id === selectedOrgId) &&
+    ((u.full_name ?? '').toLowerCase().includes(search.toLowerCase()) ||
+     (u as any).email?.toLowerCase().includes(search.toLowerCase()) ||
+     u.role.toLowerCase().includes(search.toLowerCase()))
   )
 
   // Org name for display
@@ -151,6 +162,12 @@ export function UserManager({ isSuperAdmin = true, currentOrgId = null }: Props)
           <Plus className="w-4 h-4" /> Nuevo usuario
         </Button>
       </div>
+
+      {organizations.length > 1 && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
+          <CenterFilter value={selectedOrgId} onChange={setSelectedOrgId} organizations={organizations} includeAll allLabel="Todos los centros" />
+        </div>
+      )}
 
       {/* Buscador */}
       <div className="relative mb-4">

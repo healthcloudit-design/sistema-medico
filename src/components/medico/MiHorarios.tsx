@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, Clock } from 'lucide-react'
+import { Plus, Trash2, Clock, Pencil, Check, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Schedule } from '../../types'
 
@@ -14,6 +14,28 @@ export function MiHorarios({ professionalId }: Props) {
   const [newSched, setNewSched]   = useState({
     day_of_week: 1, start_time: '09:00', end_time: '17:00', interval_minutes: 30,
   })
+  const [editingId, setEditingId]   = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [editDraft, setEditDraft]   = useState({ start_time: '09:00', end_time: '17:00', interval_minutes: 30 })
+
+  const startEdit = (s: Schedule) => {
+    setEditingId(s.id)
+    setEditDraft({ start_time: s.start_time.slice(0, 5), end_time: s.end_time.slice(0, 5), interval_minutes: s.interval_minutes })
+  }
+
+  const saveEdit = async () => {
+    if (!editingId) return
+    setSavingEdit(true)
+    const { error } = await supabase
+      .from('schedules')
+      .update({ start_time: editDraft.start_time, end_time: editDraft.end_time, interval_minutes: editDraft.interval_minutes })
+      .eq('id', editingId)
+    if (!error) {
+      setSchedules(prev => prev.map(x => x.id === editingId ? { ...x, ...editDraft } : x))
+      setEditingId(null)
+    }
+    setSavingEdit(false)
+  }
 
   useEffect(() => {
     supabase
@@ -71,12 +93,46 @@ export function MiHorarios({ professionalId }: Props) {
       ) : (
         <div className="divide-y divide-gray-50">
           {schedules.map(s => (
+            editingId === s.id ? (
+            <div key={s.id} className="px-5 py-3 flex flex-wrap items-center gap-2.5">
+              <div className="w-24 text-sm font-medium text-gray-700">{DIAS[s.day_of_week]}</div>
+              <input type="time" value={editDraft.start_time}
+                onChange={e => setEditDraft(d => ({ ...d, start_time: e.target.value }))}
+                className="px-2 py-1.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <span className="text-gray-400 text-sm">a</span>
+              <input type="time" value={editDraft.end_time}
+                onChange={e => setEditDraft(d => ({ ...d, end_time: e.target.value }))}
+                className="px-2 py-1.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <select value={editDraft.interval_minutes}
+                onChange={e => setEditDraft(d => ({ ...d, interval_minutes: Number(e.target.value) }))}
+                className="px-2 py-1.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                {[15, 20, 30, 45, 60].map(v => <option key={v} value={v}>{v} min</option>)}
+              </select>
+              <div className="flex gap-2 ml-auto">
+                <button onClick={saveEdit} disabled={savingEdit}
+                  className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-medium bg-sky-500 text-white hover:bg-sky-600 disabled:opacity-50">
+                  <Check className="w-3.5 h-3.5" /> {savingEdit ? 'Guardando...' : 'Guardar'}
+                </button>
+                <button onClick={() => setEditingId(null)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100" title="Cancelar">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            ) : (
             <div key={s.id} className={`px-5 py-3 flex items-center gap-4 ${s.active ? '' : 'opacity-50'}`}>
               <div className="w-24 text-sm font-medium text-gray-700">{DIAS[s.day_of_week]}</div>
               <div className="flex-1 text-sm text-gray-500">
                 {s.start_time.slice(0, 5)} - {s.end_time.slice(0, 5)}hs - cada {s.interval_minutes} min
               </div>
               <div className="flex gap-2">
+                <button
+                  onClick={() => startEdit(s)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-sky-600 hover:bg-sky-50"
+                  title="Editar horario"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
                 <button
                   onClick={() => toggleSchedule(s)}
                   className={`text-xs px-2.5 py-1 rounded-lg font-medium ${s.active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}
@@ -91,6 +147,7 @@ export function MiHorarios({ professionalId }: Props) {
                 </button>
               </div>
             </div>
+            )
           ))}
         </div>
       )}

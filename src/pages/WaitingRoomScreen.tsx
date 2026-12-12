@@ -87,8 +87,6 @@ export function WaitingRoomScreen() {
   const audioCtxRef      = useRef<AudioContext | null>(null)
   // Ids de pacientes ya anunciados, para no repetir la campana en cada refresco de realtime.
   const announcedIdsRef  = useRef<Set<string>>(new Set())
-  // Caché de audio TTS por frase (para no re-pedir el mismo anuncio).
-  const ttsCacheRef = useRef<Map<string, AudioBuffer>>(new Map())
 
   // Campana sintetizada con Web Audio (sin archivo de audio). Dos tonos tipo "ding-dong".
   const playChime = () => {
@@ -132,23 +130,14 @@ export function WaitingRoomScreen() {
     return n.split(/\s+/)[0]
   }
 
-  const speakViaTts = async (text: string): Promise<void> => {
-    const ctx = audioCtxRef.current
-    if (!ctx || !text) return
+  const speakViaTts = (text: string): void => {
+    if (!text) return
+    // Reproduce por un elemento <audio> (el mismo canal multimedia que usa YouTube),
+    // que funciona en navegadores de TV aunque no soporten speechSynthesis ni decodeAudioData.
     try {
-      let buf = ttsCacheRef.current.get(text)
-      if (!buf) {
-        const res = await fetch(`${TTS_URL}?text=${encodeURIComponent(text)}`)
-        if (!res.ok) return
-        const arr = await res.arrayBuffer()
-        buf = await ctx.decodeAudioData(arr)
-        ttsCacheRef.current.set(text, buf)
-      }
-      const src = ctx.createBufferSource()
-      src.buffer = buf
-      src.connect(ctx.destination)
-      src.start()
-    } catch { /* si falla el TTS, no rompemos la pantalla */ }
+      const audio = new Audio(`${TTS_URL}?text=${encodeURIComponent(text)}`)
+      audio.play().catch(() => { /* si el navegador lo bloquea, no rompemos la pantalla */ })
+    } catch { /* noop */ }
   }
 
   // Dice "Apellido, consultorio X" y lo repite a los 3 s.

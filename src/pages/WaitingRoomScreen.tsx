@@ -87,8 +87,8 @@ export function WaitingRoomScreen() {
   const audioCtxRef      = useRef<AudioContext | null>(null)
   // Ids de pacientes ya anunciados, para no repetir la campana en cada refresco de realtime.
   const announcedIdsRef  = useRef<Set<string>>(new Set())
-  // Voces de síntesis (TTS) para el llamador por voz.
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([])
+  // Caché de audio TTS por frase (para no re-pedir el mismo anuncio).
+  const ttsCacheRef = useRef<Map<string, AudioBuffer>>(new Map())
 
   // Campana sintetizada con Web Audio (sin archivo de audio). Dos tonos tipo "ding-dong".
   const playChime = () => {
@@ -119,7 +119,11 @@ export function WaitingRoomScreen() {
     }
   }
 
-  // ── Llamador por voz (Web Speech API) ─────────────────────────
+  // ── Llamador por voz (audio TTS generado en la nube, reproducido por Web Audio) ──
+  // Funciona en cualquier navegador que reproduzca audio (incluido el de la TV),
+  // sin depender de la voz del sistema (speechSynthesis).
+  const TTS_URL = 'https://xuwkxelrcglstvisbcnk.supabase.co/functions/v1/tts'
+
   const apellidoDe = (full: string): string => {
     const n = (full || '').trim()
     if (!n) return ''
@@ -128,30 +132,32 @@ export function WaitingRoomScreen() {
     return n.split(/\s+/)[0]
   }
 
-  const pickVoice = (): SpeechSynthesisVoice | null => {
-    const vs = voicesRef.current
-    return vs.find(v => v.lang && v.lang.toLowerCase().startsWith('es')) ?? null
-  }
-
-  const speakOnce = (text: string, onDone?: () => void) => {
+  const speakViaTts = async (text: string): Promise<void> => {
+    const ctx = audioCtxRef.current
+    if (!ctx || !text) return
     try {
-      if (!('speechSynthesis' in window)) { onDone?.(); return }
-      const u = new SpeechSynthesisUtterance(text)
-      u.lang = 'es-AR'
-      u.rate = 0.95
-      const v = pickVoice()
-      if (v) u.voice = v
-      if (onDone) u.onend = () => onDone()
-      window.speechSynthesis.speak(u)
-    } catch { onDone?.() }
+      let buf = ttsCacheRef.current.get(text)
+      if (!buf) {
+        const res = await fetch(`${TTS_URL}?text=${encodeURIComponent(text)}`)
+        if (!res.ok) return
+        const arr = await res.arrayBuffer()
+        buf = await ctx.decodeAudioData(arr)
+        ttsCacheRef.current.set(text, buf)
+      }
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(ctx.destination)
+      src.start()
+    } catch { /* si falla el TTS, no rompemos la pantalla */ }
   }
 
-  // Dice "Apellido, consultorio X" y lo repite 3 s después de terminar.
+  // Dice "Apellido, consultorio X" y lo repite a los 3 s.
   const announceVoice = (patientName: string, consultorio?: string | null) => {
     const ap = apellidoDe(patientName)
     if (!ap) return
     const frase = consultorio ? `${ap}, consultorio ${consultorio}` : ap
-    speakOnce(frase, () => window.setTimeout(() => speakOnce(frase), 3000))
+    speakViaTts(frase)
+    window.setTimeout(() => speakViaTts(frase), 3000)
   }
 
   // Desbloqueo del audio: los navegadores no dejan sonar nada hasta que hubo una interacción
@@ -164,8 +170,8 @@ export function WaitingRoomScreen() {
       if (ctx.state === 'suspended') ctx.resume()
       setSoundReady(true)
       playChime()
-      // Prime + confirma el TTS con el gesto del usuario
-      try { window.speechSynthesis.getVoices(); window.speechSynthesis.cancel(); speakOnce('Llamador de voz activado') } catch { /* noop */ }
+      // Confirma la voz con el gesto del usuario (reproduce por el canal ya desbloqueado)
+      speakViaTts('Llamador de voz activado')
     } catch {
       setSoundReady(true)
     }
@@ -185,15 +191,6 @@ export function WaitingRoomScreen() {
         setOrg(data as Org)
       })
   }, [slug])
-
-  // Cargar voces de TTS (en algunos navegadores llegan async).
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
-    const load = () => { voicesRef.current = window.speechSynthesis.getVoices() }
-    load()
-    window.speechSynthesis.onvoiceschanged = load
-    return () => { try { window.speechSynthesis.onvoiceschanged = null } catch { /* noop */ } }
-  }, [])
 
   // Cargar turnos del día
   const loadAppointments = async (orgId: string) => {

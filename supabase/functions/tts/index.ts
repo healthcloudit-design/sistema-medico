@@ -34,7 +34,7 @@ serve(async (req) => {
     api.searchParams.set('key', KEY)
     api.searchParams.set('hl', 'es-mx')
     api.searchParams.set('src', text)
-    api.searchParams.set('c', 'MP3')
+    api.searchParams.set('c', 'WAV')
     api.searchParams.set('f', '44khz_16bit_mono')
     api.searchParams.set('r', '0')
 
@@ -48,7 +48,7 @@ serve(async (req) => {
     }
 
     return new Response(arr, {
-      headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=86400' },
+      headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=86400' },
     })
   } catch (e) {
     return new Response(JSON.stringify({ error: String((e as any)?.message ?? e) }), { status: 500, headers: { ...CORS, 'Content-Type': 'application/json' } })

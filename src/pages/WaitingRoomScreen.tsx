@@ -130,14 +130,28 @@ export function WaitingRoomScreen() {
     return n.split(/\s+/)[0]
   }
 
-  const speakViaTts = (text: string): void => {
+  const speakViaTts = async (text: string): Promise<void> => {
     if (!text) return
-    // Reproduce por un elemento <audio> (el mismo canal multimedia que usa YouTube),
-    // que funciona en navegadores de TV aunque no soporten speechSynthesis ni decodeAudioData.
+    const ctx = audioCtxRef.current
     try {
-      const audio = new Audio(`${TTS_URL}?text=${encodeURIComponent(text)}`)
-      audio.play().catch(() => { /* si el navegador lo bloquea, no rompemos la pantalla */ })
-    } catch { /* noop */ }
+      const res = await fetch(`${TTS_URL}?text=${encodeURIComponent(text)}`)
+      if (!res.ok) return
+      const arr = await res.arrayBuffer()
+      if (ctx) {
+        // Canal Web Audio (el mismo del chime, que SÍ suena en la TV). WAV se decodifica
+        // en casi cualquier navegador.
+        const buf = await ctx.decodeAudioData(arr.slice(0))
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        src.connect(ctx.destination)
+        src.start()
+      } else {
+        // Fallback: elemento <audio>
+        const blob = new Blob([arr], { type: 'audio/wav' })
+        const audio = new Audio(URL.createObjectURL(blob))
+        audio.play().catch(() => {})
+      }
+    } catch { /* si falla, no rompemos la pantalla */ }
   }
 
   // Dice "Apellido, consultorio X" y lo repite a los 3 s.
